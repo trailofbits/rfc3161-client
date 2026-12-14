@@ -117,8 +117,8 @@ impl<'a> Accuracy<'a> {
 impl<'a> SimpleAsn1Readable<'a> for Accuracy<'a> {
     const TAG: asn1::Tag = <AccuracyInner as SimpleAsn1Readable<'a>>::TAG;
 
-    fn parse_data(data: &'a [u8]) -> asn1::ParseResult<Self> {
-        let inner = AccuracyInner::parse_data(data)?;
+    fn parse_data(data: &'a [u8], depth: asn1::Depth) -> asn1::ParseResult<Self> {
+        let inner = AccuracyInner::parse_data(data, depth)?;
 
         let valid_range = 1..=999;
         if !inner

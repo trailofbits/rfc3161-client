@@ -27,6 +27,12 @@ fn parse_name_attribute<'p>(
         cryptography_x509::common::AttributeValue::PrintableString(printable_string) => {
             pyo3::types::PyString::new(py, printable_string.as_str()).into_any()
         }
+        cryptography_x509::common::AttributeValue::IA5String(ia5_string) => {
+            pyo3::types::PyString::new(py, ia5_string.as_str()).into_any()
+        }
+        cryptography_x509::common::AttributeValue::NumericString(numeric_string) => {
+            pyo3::types::PyString::new(py, numeric_string.as_str()).into_any()
+        }
         cryptography_x509::common::AttributeValue::UniversalString(universal_string) => {
             let py_bytes = pyo3::types::PyBytes::new(py, universal_string.as_utf32_be_bytes());
             py_bytes.call_method1(pyo3::intern!(py, "decode"), ("utf_32_be",))?
