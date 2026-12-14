@@ -10,33 +10,12 @@ checksum = "7f202df86484c868dbad7eaa557ef785d5c66295e41b460ef922eca0723b842c"
 
 [[package]]
 name = "asn1"
-version = "0.24.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e45f0d17fe5446d7b7636cba41482ea98597c5f5e9477c0d33a4095362b9fb2e"
-dependencies = [
- "asn1_derive 0.24.2",
- "itoa",
-]
-
-[[package]]
-name = "asn1"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c8c471698abfbafd1307fa726d63fad5a01c4c44328fb35ae5e7f9d1d0b0713a"
 dependencies = [
- "asn1_derive 0.25.1",
+ "asn1_derive",
  "itoa",
-]
-
-[[package]]
-name = "asn1_derive"
-version = "0.24.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42fe40bfc8075c85057099f80fb7882cdecf2c7546b21bb7bc131d66d02d0a71"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.9",
 ]
 
 [[package]]
@@ -118,10 +97,10 @@ dependencies = [
 
 [[package]]
 name = "cryptography-x509"
-version = "0.50.2"
-source = "git+https://github.com/pyca/cryptography.git?tag=50.0.2#4dda5c7fe4ae71b8925f2551910a0ef959df9c7a"
+version = "0.51.1"
+source = "git+https://github.com/pyca/cryptography.git?tag=51.0.1#0221b028c126b682abadbc37f56f6ca2a2a453f3"
 dependencies = [
- "asn1 0.24.2",
+ "asn1",
 ]
 
 [[package]]
@@ -443,7 +422,7 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 name = "rfc3161-client"
 version = "0.0.1"
 dependencies = [
- "asn1 0.25.1",
+ "asn1",
  "cryptography-x509",
  "hex",
  "openssl",
@@ -558,7 +537,7 @@ checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 name = "tsp-asn1"
 version = "0.0.1"
 dependencies = [
- "asn1 0.25.1",
+ "asn1",
  "cryptography-x509",
  "hex",
 ]
