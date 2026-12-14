@@ -108,6 +108,27 @@ print(root_cert)
 
 ```
 
+### TSA names
+
+The optional `TSTInfo.tsa` field can be omitted. When present, the decoder
+supports `directoryName` and `otherName`. It requires a nonempty distinguished
+name with nonempty relative distinguished names, checks known attribute types
+and lengths against the [RFC 5280 name syntax][name-syntax], and requires each
+domain component to be a single DNS label. Tokens containing other GeneralName
+forms raise `ValueError` under this library's support policy.
+
+The verifier requires the TSA name to match the signing certificate's
+subject distinguished name or a subject alternative name of the same form.
+Distinguished-name matching uses the [RFC 5280 comparison rules][name-match]
+for known UTF8String and PrintableString attributes, with ASCII
+case-insensitive comparison for domain components and legacy email address
+attributes. Other attribute values retain their ASN.1 type and exact decoded
+value for comparison. An `otherName` uses exact equality of its type OID and
+DER value because its semantics are OID-specific.
+
+[name-syntax]: https://www.rfc-editor.org/rfc/rfc5280.html#appendix-A.1
+[name-match]: https://www.rfc-editor.org/rfc/rfc5280.html#section-7.1
+
 # License
 
 ```

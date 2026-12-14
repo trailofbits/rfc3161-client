@@ -593,12 +593,8 @@ impl PyTSTInfo {
     }
 
     #[getter]
-    fn name<'p>(&self, py: pyo3::Python<'p>) -> pyo3::PyResult<pyo3::Py<pyo3::PyAny>> {
-        let gn = &self.raw.borrow_dependent().tsa;
-        match gn {
-            Some(name) => crate::name::parse_general_name(py, name),
-            None => Ok(py.None()),
-        }
+    fn name(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        crate::name::parse_tsa_name(py, self.raw.borrow_dependent().tsa.as_ref())
     }
 
     // Extensions
@@ -628,7 +624,20 @@ pub(crate) fn parse_timestamp_response(
             pyo3::exceptions::PyValueError::new_err(format!("ASN.1 parse error: {:?}", e))
         })?;
 
-    Ok(TimeStampResp { raw: raw.into() })
+    if let Some(TimeStampToken {
+        content: tsp_asn1::tsp::Content::SignedData(signed_data),
+        ..
+    }) = &raw.borrow_dependent().time_stamp_token
+    {
+        let tst_info = signed_data
+            .as_inner()
+            .content_info
+            .tst_info()
+            .map_err(|e| PyValueError::new_err(format!("Malformed TimestampToken: {e}")))?;
+        crate::name::parse_tsa_name(py, tst_info.tsa.as_ref())?;
+    }
+
+    Ok(TimeStampResp { raw })
 }
 
 #[pyo3::pyfunction]
@@ -732,12 +741,12 @@ pub(crate) fn create_timestamp_request(
 
 #[pyo3::pyfunction]
 #[pyo3(signature = (sig, verification_time, certs))]
-fn pkcs7_verify(
-    py: pyo3::Python<'_>,
+fn pkcs7_verify<'py>(
+    py: pyo3::Python<'py>,
     sig: &[u8],
     verification_time: pyo3::Py<pyo3::types::PyDateTime>,
     certs: Vec<pyo3::Py<pyo3::types::PyBytes>>,
-) -> pyo3::PyResult<()> {
+) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
     let p7 = openssl::pkcs7::Pkcs7::from_der(sig).map_err(|e| {
         pyo3::exceptions::PyValueError::new_err(format!("Unable to parse sig as pkcs7: {:?}", e))
     })?;
@@ -800,13 +809,29 @@ fn pkcs7_verify(
     // NOTE(ww): Passing the store's certificates as the first argument
     // is superfluous here, but rust-openssl requires _something_
     // here where the underlying `PKCS7_verify` allows it to be NULL.
-    p7.verify(&store.all_certificates(), &store, None, None, flags)
+    let candidates = store.all_certificates();
+    p7.verify(&candidates, &store, None, None, flags)
         .map_err(|e| {
             pyo3::exceptions::PyValueError::new_err(format!(
                 "Unable to verify pkcs7 signature: {:?}",
                 e
             ))
-        })
+        })?;
+
+    // Use the same OpenSSL signer selection as PKCS7_verify.
+    let signers = p7
+        .signers(&candidates, flags)
+        .map_err(|e| PyValueError::new_err(format!("Unable to identify pkcs7 signer: {e}")))?;
+    if signers.len() != 1 {
+        return Err(PyValueError::new_err(format!(
+            "Expected exactly one PKCS7 signer, got {}.",
+            signers.len()
+        )));
+    }
+    let signer = signers[0]
+        .to_der()
+        .map_err(|e| PyValueError::new_err(format!("Unable to serialize pkcs7 signer: {e}")))?;
+    Ok(pyo3::types::PyBytes::new(py, &signer))
 }
 
 /// A Python module implemented in Rust.
