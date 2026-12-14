@@ -201,9 +201,7 @@ class TestVerifierPrivate:
         verifier = cast(
             "_Verifier", VerifierBuilder().add_root_certificate(certificates[-1]).build()
         )
-        verify_signed_data = pretend.call_recorder(
-            lambda *args: certificates[0].public_bytes(Encoding.DER)
-        )
+        verify_signed_data = pretend.call_recorder(lambda *args: None)
         monkeypatch.setattr(verifier, "_verify_signed_data", verify_signed_data)
 
         assert verifier._verify_tsr_with_chains(ts_response) is True
@@ -220,19 +218,6 @@ class TestVerifierPrivate:
     ) -> None:
         verifier = cast("_Verifier", verifier)
         assert verifier._verify_tsr_with_chains(ts_response) is True
-
-    def test_verify_tsr_with_nonmatching_tsa_name(
-        self,
-        ts_response: TimeStampResponse,
-        verifier: Verifier,
-        certificates: list[cryptography.x509.Certificate],
-        monkeypatch: MonkeyPatch,
-    ) -> None:
-        # The name matches the configured TSA, but the returned signer takes precedence.
-        other_signer = certificates[-1].public_bytes(Encoding.DER)
-        monkeypatch.setattr(verifier, "_verify_signed_data", lambda *_args: other_signer)
-        with pytest.raises(VerificationError, match=r"TSTInfo\.tsa does not match"):
-            cast("_Verifier", verifier)._verify_tsr_with_chains(ts_response)
 
     def test_verify_tsr_with_chains_without_roots(
         self,

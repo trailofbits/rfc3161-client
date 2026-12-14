@@ -11,7 +11,6 @@ import cryptography.x509
 from cryptography.hazmat.primitives.serialization import Encoding
 
 from rfc3161_client._rust import verify as _rust_verify
-from rfc3161_client._tsa import _tsa_matches_signer
 from rfc3161_client.errors import VerificationError
 from rfc3161_client.tsp import PKIStatus, TimeStampRequest, TimeStampResponse
 
@@ -346,32 +345,25 @@ class _Verifier(Verifier):
         # Provide the timestamp gen_time as the PKCS7 verification time: the certificates only
         # need to be valid at timestamp time, not currently.
         p7 = tsp_response.time_stamp_token()
-        tst_info = tsp_response.tst_info
+        tsp_time = tsp_response.tst_info.gen_time
         try:
-            signer_der = self._verify_signed_data(p7, tst_info.gen_time, verification_certificate)
+            self._verify_signed_data(p7, tsp_time, verification_certificate)
         except ValueError as e:
             msg = f"Error while verifying certificates: {e}"
             raise VerificationError(msg)
-
-        tsa_name = tst_info.name
-        if tsa_name is not None:
-            signer = cryptography.x509.load_der_x509_certificate(signer_der)
-            if not _tsa_matches_signer(tsa_name, signer):
-                raise VerificationError("TSTInfo.tsa does not match a subject name of the signer.")
 
         return True
 
     def _verify_signed_data(
         self, sig: bytes, verification_time: datetime, certificates: set[bytes]
-    ) -> bytes:
+    ) -> None:
         """Verify signed data.
 
         This function verifies that the bytes used in a signature are signed by a certificate
         trusted in the `certificates` list. The certificates are verified to be valid at
         given verification time.
 
-        The function returns the signing certificate in DER format and raises an exception
-        if verification fails.
+        The function does not return anything, but raises an exception if the verification fails.
 
         :param sig: Bytes of a PKCS7 object. This must be in DER format and will be unserialized.
         :param timestamp: Verification time.

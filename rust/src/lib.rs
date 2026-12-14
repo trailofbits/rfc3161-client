@@ -1,4 +1,5 @@
 pub mod name;
+mod tsa;
 pub mod util;
 
 use openssl::x509::verify::X509VerifyParam;
@@ -741,12 +742,12 @@ pub(crate) fn create_timestamp_request(
 
 #[pyo3::pyfunction]
 #[pyo3(signature = (sig, verification_time, certs))]
-fn pkcs7_verify<'py>(
-    py: pyo3::Python<'py>,
+fn pkcs7_verify(
+    py: pyo3::Python<'_>,
     sig: &[u8],
     verification_time: pyo3::Py<pyo3::types::PyDateTime>,
     certs: Vec<pyo3::Py<pyo3::types::PyBytes>>,
-) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
+) -> pyo3::PyResult<()> {
     let p7 = openssl::pkcs7::Pkcs7::from_der(sig).map_err(|e| {
         pyo3::exceptions::PyValueError::new_err(format!("Unable to parse sig as pkcs7: {:?}", e))
     })?;
@@ -810,7 +811,8 @@ fn pkcs7_verify<'py>(
     // is superfluous here, but rust-openssl requires _something_
     // here where the underlying `PKCS7_verify` allows it to be NULL.
     let candidates = store.all_certificates();
-    p7.verify(&candidates, &store, None, None, flags)
+    let mut content = Vec::new();
+    p7.verify(&candidates, &store, None, Some(&mut content), flags)
         .map_err(|e| {
             pyo3::exceptions::PyValueError::new_err(format!(
                 "Unable to verify pkcs7 signature: {:?}",
@@ -828,10 +830,13 @@ fn pkcs7_verify<'py>(
             signers.len()
         )));
     }
-    let signer = signers[0]
-        .to_der()
-        .map_err(|e| PyValueError::new_err(format!("Unable to serialize pkcs7 signer: {e}")))?;
-    Ok(pyo3::types::PyBytes::new(py, &signer))
+    // Read the optional TSA name from the exact content OpenSSL verified.
+    let info = asn1::parse_single::<RawTSTInfo>(&content)
+        .map_err(|e| PyValueError::new_err(format!("Malformed TSTInfo: {e}")))?;
+    if let Some(name) = info.tsa {
+        tsa::verify_name(&name, &signers[0])?;
+    }
+    Ok(())
 }
 
 /// A Python module implemented in Rust.
