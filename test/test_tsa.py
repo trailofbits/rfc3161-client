@@ -75,6 +75,13 @@ def test_directory_name_unicode_preparation() -> None:
     assert not _directory_names_match(undefined, undefined)
 
 
+def test_directory_name_ignores_object_replacement_character() -> None:
+    # RFC 4518 section 2.2 maps U+FFFC to nothing.
+    left = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Exam\ufffcple TSA")])
+    right = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Example TSA")])
+    assert _directory_names_match(left, right)
+
+
 def test_unfamiliar_directory_name_attribute_uses_exact_value() -> None:
     oid = x509.ObjectIdentifier("1.2.3.4")
     left = x509.Name([x509.NameAttribute(oid, "Example")])

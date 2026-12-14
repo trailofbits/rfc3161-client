@@ -11,7 +11,6 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from pytest import MonkeyPatch
 
 import rfc3161_client._rust
-import rfc3161_client.verify
 from rfc3161_client._rust import parse_timestamp_request
 from rfc3161_client.base import decode_timestamp_response
 from rfc3161_client.errors import VerificationError
@@ -223,9 +222,15 @@ class TestVerifierPrivate:
         assert verifier._verify_tsr_with_chains(ts_response) is True
 
     def test_verify_tsr_with_nonmatching_tsa_name(
-        self, ts_response: TimeStampResponse, verifier: Verifier, monkeypatch: MonkeyPatch
+        self,
+        ts_response: TimeStampResponse,
+        verifier: Verifier,
+        certificates: list[cryptography.x509.Certificate],
+        monkeypatch: MonkeyPatch,
     ) -> None:
-        monkeypatch.setattr(rfc3161_client.verify, "_tsa_matches_signer", lambda *_args: False)
+        # The name matches the configured TSA, but the returned signer takes precedence.
+        other_signer = certificates[-1].public_bytes(Encoding.DER)
+        monkeypatch.setattr(verifier, "_verify_signed_data", lambda *_args: other_signer)
         with pytest.raises(VerificationError, match=r"TSTInfo\.tsa does not match"):
             cast("_Verifier", verifier)._verify_tsr_with_chains(ts_response)
 
