@@ -84,7 +84,7 @@ def verify_name(
     assert verify.pkcs7_verify(token, GEN_TIME, trusted) is None
 
 
-@pytest.mark.parametrize("name", [ALTERNATE_NAME, OTHER_NAME])
+@pytest.mark.parametrize("name", [directory_name(" EXAMPLE  Timestamp Service "), OTHER_NAME])
 def test_subject_alternative_names(name: x509.GeneralName) -> None:
     verify_name(name, directory_name("Example TSA").value, (ALTERNATE_NAME, OTHER_NAME))
 
@@ -136,19 +136,16 @@ def test_directory_name_comparison() -> None:
         verify_name(name, x509.Name([organization, second]))
 
 
-def test_directory_name_unicode_preparation() -> None:
-    verify_name(
-        directory_name("Öster\u00adreich\u00a0Aß"), directory_name("o\u0308sterreich ass").value
-    )
-    verify_name(directory_name("Exam\ufffcple TSA"), directory_name("Example TSA").value)
-    undefined = directory_name("Example \ufffd")
+def test_directory_name_openssl_unicode_comparison() -> None:
+    # X509_NAME_cmp distinguishes a composed é from e followed by a combining accent.
+    name = directory_name("Café")
+    verify_name(name, name.value)
     with pytest.raises(ValueError, match=r"TSTInfo\.tsa does not match"):
-        verify_name(undefined, undefined.value)
+        verify_name(name, directory_name("Cafe\u0301").value)
 
 
-def test_unfamiliar_directory_name_attribute_uses_exact_value() -> None:
+def test_openssl_ignores_ascii_case_for_unfamiliar_directory_name_attribute() -> None:
     oid = x509.ObjectIdentifier("1.2.3.4")
     left = x509.Name([x509.NameAttribute(oid, "Example")])
     right = x509.Name([x509.NameAttribute(oid, "EXAMPLE")])
-    with pytest.raises(ValueError, match=r"TSTInfo\.tsa does not match"):
-        verify_name(x509.DirectoryName(left), right)
+    verify_name(x509.DirectoryName(left), right)

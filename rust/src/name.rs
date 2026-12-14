@@ -70,48 +70,26 @@ pub(crate) fn parse_name<'p>(
     Ok(crate::util::NAME.get(py)?.call1((py_rdns,))?)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum AttributeSyntax {
-    DirectoryString,
-    PrintableString,
-    Ia5String,
-}
-
-pub(crate) fn tsa_attribute_syntax(
-    oid: &asn1::ObjectIdentifier,
-) -> Option<(usize, usize, AttributeSyntax)> {
-    use AttributeSyntax::*;
+fn valid_tsa_attribute(attribute: &AttributeTypeValue<'_>) -> bool {
     // RFC 5280 Appendix A.1. Unknown OIDs retain the generic name decoder's
     // behavior because their syntax is defined by their own specifications.
-    Some(match oid.to_string().as_str() {
-        "2.5.4.6" => (2, 2, PrintableString),           // countryName
-        "2.5.4.5" => (1, 64, PrintableString),          // serialNumber
-        "2.5.4.46" => (1, usize::MAX, PrintableString), // dnQualifier
-        "0.9.2342.19200300.100.1.25" => (1, 63, Ia5String), // domainComponent
-        "1.2.840.113549.1.9.1" => (1, 255, Ia5String),  // emailAddress
+    let oid = attribute.type_id.to_string();
+    let (min, max, required_tag) = match oid.as_str() {
+        "2.5.4.6" => (2, 2, Some(asn1::PrintableString::TAG)), // countryName
+        "2.5.4.5" => (1, 64, Some(asn1::PrintableString::TAG)), // serialNumber
+        "2.5.4.46" => (1, usize::MAX, Some(asn1::PrintableString::TAG)), // dnQualifier
+        "0.9.2342.19200300.100.1.25" => (1, 63, Some(asn1::IA5String::TAG)), // domainComponent
+        "1.2.840.113549.1.9.1" => (1, 255, Some(asn1::IA5String::TAG)), // emailAddress
         // commonName, organizationName, organizationalUnitName, title
-        "2.5.4.3" | "2.5.4.10" | "2.5.4.11" | "2.5.4.12" => (1, 64, DirectoryString),
+        "2.5.4.3" | "2.5.4.10" | "2.5.4.11" | "2.5.4.12" => (1, 64, None),
         // localityName, stateOrProvinceName, pseudonym
-        "2.5.4.7" | "2.5.4.8" | "2.5.4.65" => (1, 128, DirectoryString),
+        "2.5.4.7" | "2.5.4.8" | "2.5.4.65" => (1, 128, None),
         // surname, name, givenName, initials, generationQualifier
-        "2.5.4.4" | "2.5.4.41" | "2.5.4.42" | "2.5.4.43" | "2.5.4.44" => {
-            (1, 32768, DirectoryString)
-        }
-        "2.5.4.13" => (1, usize::MAX, DirectoryString), // description (RFC 4519)
-        _ => return None,
-    })
-}
-
-fn valid_tsa_attribute(attribute: &AttributeTypeValue<'_>) -> bool {
-    let Some((min, max, syntax)) = tsa_attribute_syntax(&attribute.type_id) else {
-        return true;
+        "2.5.4.4" | "2.5.4.41" | "2.5.4.42" | "2.5.4.43" | "2.5.4.44" => (1, 32768, None),
+        "2.5.4.13" => (1, usize::MAX, None), // description (RFC 4519)
+        _ => return true,
     };
 
-    let required_tag = match syntax {
-        AttributeSyntax::DirectoryString => None,
-        AttributeSyntax::PrintableString => Some(asn1::PrintableString::TAG),
-        AttributeSyntax::Ia5String => Some(asn1::IA5String::TAG),
-    };
     if required_tag.is_some_and(|tag| tag != attribute.value.tag()) {
         return false;
     }
@@ -134,9 +112,9 @@ fn valid_tsa_attribute(attribute: &AttributeTypeValue<'_>) -> bool {
                 Ok(value) => value.chars().count(),
                 Err(_) => return false,
             },
-            Some(0x16) if syntax == AttributeSyntax::Ia5String && value.data().is_ascii() => {
+            Some(0x16) if required_tag.is_some() && value.data().is_ascii() => {
                 let bytes = value.data();
-                if attribute.type_id == asn1::oid!(0, 9, 2342, 19200300, 100, 1, 25)
+                if oid == "0.9.2342.19200300.100.1.25"
                     && !(bytes.first().is_some_and(u8::is_ascii_alphanumeric)
                         && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
                         && bytes
