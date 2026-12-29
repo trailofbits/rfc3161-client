@@ -67,6 +67,9 @@ jobs:
           args: --release --out dist --find-interpreter
           manylinux: auto
           before-script-linux: |
+            # The manylinux2014 ARM cross compilers default to pre-C99 C.
+            export CFLAGS_aarch64_unknown_linux_gnu="-std=gnu99"
+            export CFLAGS_armv7_unknown_linux_gnueabihf="-std=gnu99"
             if command -v yum 2>&1 >/dev/null
             then
               yum update
