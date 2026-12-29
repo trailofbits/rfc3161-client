@@ -180,8 +180,8 @@ class TimeStampTokenInfo(metaclass=abc.ABCMeta):
 
     @property
     @abc.abstractmethod
-    def name(self) -> cryptography.x509.GeneralName:
-        """Returns the name."""
+    def name(self) -> cryptography.x509.GeneralName | None:
+        """Returns the optional TSA name."""
 
 
 TimeStampTokenInfo.register(_rust.PyTSTInfo)

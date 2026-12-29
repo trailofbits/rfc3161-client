@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from cryptography import x509
 
 from rfc3161_client import TimeStampRequest, decode_timestamp_response
 from rfc3161_client._rust import parse_timestamp_request
@@ -28,6 +29,7 @@ class TestTimestampResponse:
         assert timestamp_response.status == 0
 
         tst_info = timestamp_response.tst_info
+        assert isinstance(tst_info.name, x509.DirectoryName)
         assert tst_info.name.value.rfc4514_string() == "CN=Test TSA Timestamping,O=local"
         assert tst_info.nonce == 3937359519792308179
         assert not tst_info.ordering
@@ -55,6 +57,12 @@ class TestTimestampResponse:
     def test_round_trip(self, response_path: Path) -> None:
         timestamp_response = decode_timestamp_response(response_path.read_bytes())
         assert timestamp_response == decode_timestamp_response(timestamp_response.as_bytes())
+
+    def test_absent_tsa_name(self) -> None:
+        response = decode_timestamp_response(
+            (_FIXTURE / "identrust" / "issue-104.tsr").read_bytes()
+        )
+        assert response.tst_info.name is None
 
 
 class TestTimestampRequest:

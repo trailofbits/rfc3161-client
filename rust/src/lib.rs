@@ -1,4 +1,5 @@
 pub mod name;
+mod tsa;
 pub mod util;
 
 use openssl::x509::verify::X509VerifyParam;
@@ -593,12 +594,8 @@ impl PyTSTInfo {
     }
 
     #[getter]
-    fn name<'p>(&self, py: pyo3::Python<'p>) -> pyo3::PyResult<pyo3::Py<pyo3::PyAny>> {
-        let gn = &self.raw.borrow_dependent().tsa;
-        match gn {
-            Some(name) => crate::name::parse_general_name(py, name),
-            None => Ok(py.None()),
-        }
+    fn name(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        crate::name::parse_tsa_name(py, self.raw.borrow_dependent().tsa.as_ref())
     }
 
     // Extensions
@@ -628,7 +625,20 @@ pub(crate) fn parse_timestamp_response(
             pyo3::exceptions::PyValueError::new_err(format!("ASN.1 parse error: {:?}", e))
         })?;
 
-    Ok(TimeStampResp { raw: raw.into() })
+    if let Some(TimeStampToken {
+        content: tsp_asn1::tsp::Content::SignedData(signed_data),
+        ..
+    }) = &raw.borrow_dependent().time_stamp_token
+    {
+        let tst_info = signed_data
+            .as_inner()
+            .content_info
+            .tst_info()
+            .map_err(|e| PyValueError::new_err(format!("Malformed TimestampToken: {e}")))?;
+        crate::name::parse_tsa_name(py, tst_info.tsa.as_ref())?;
+    }
+
+    Ok(TimeStampResp { raw })
 }
 
 #[pyo3::pyfunction]
@@ -800,13 +810,33 @@ fn pkcs7_verify(
     // NOTE(ww): Passing the store's certificates as the first argument
     // is superfluous here, but rust-openssl requires _something_
     // here where the underlying `PKCS7_verify` allows it to be NULL.
-    p7.verify(&store.all_certificates(), &store, None, None, flags)
+    let candidates = store.all_certificates();
+    let mut content = Vec::new();
+    p7.verify(&candidates, &store, None, Some(&mut content), flags)
         .map_err(|e| {
             pyo3::exceptions::PyValueError::new_err(format!(
                 "Unable to verify pkcs7 signature: {:?}",
                 e
             ))
-        })
+        })?;
+
+    // Use the same OpenSSL signer selection as PKCS7_verify.
+    let signers = p7
+        .signers(&candidates, flags)
+        .map_err(|e| PyValueError::new_err(format!("Unable to identify pkcs7 signer: {e}")))?;
+    if signers.len() != 1 {
+        return Err(PyValueError::new_err(format!(
+            "Expected exactly one PKCS7 signer, got {}.",
+            signers.len()
+        )));
+    }
+    // Read the optional TSA name from the exact content OpenSSL verified.
+    let info = asn1::parse_single::<RawTSTInfo>(&content)
+        .map_err(|e| PyValueError::new_err(format!("Malformed TSTInfo: {e}")))?;
+    if let Some(name) = info.tsa {
+        tsa::verify_name(&name, &signers[0])?;
+    }
+    Ok(())
 }
 
 /// A Python module implemented in Rust.
