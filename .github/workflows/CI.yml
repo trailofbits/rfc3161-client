@@ -67,14 +67,13 @@ jobs:
           args: --release --out dist --find-interpreter
           manylinux: auto
           before-script-linux: |
+            # The manylinux2014 ARM cross compilers default to pre-C99 C.
+            export CFLAGS_aarch64_unknown_linux_gnu="-std=gnu99"
+            export CFLAGS_armv7_unknown_linux_gnueabihf="-std=gnu99"
             if command -v yum 2>&1 >/dev/null
             then
               yum update
-              yum install -y perl-core cpanminus devtoolset-10-libatomic-devel
-              # Workaround for OpenSSL not building on Centos 7 (manylinux2014)
-              # Remove once `openssl-src` builds OpenSSL > 3.3.2 by default
-              # Ref: https://github.com/openssl/openssl/pull/25367#issuecomment-2327177830
-              cpanm --verbose --notest install Sub::Util
+              yum install -y perl-core devtoolset-10-libatomic-devel
             fi
 
       - name: Upload wheels
